@@ -1,0 +1,9 @@
+__pycache__/
+.ipynb_checkpoints/
+*.db
+users.csv
+transactions.csv
+experiment.csv
+.venv/
+venv/
+.env
