@@ -1,18 +1,24 @@
-# PesaPap Growth Memo
+# PesaPap Growth Analytics – Growth Memo
 
 **To:** Head of Growth, PesaPap  
-**From:** Data Analytics Team  
-**Subject:** Growth, transaction activity and onboarding experiment  
-**Date:** 11 December 2026
+**Subject:** Growth performance and onboarding experiment  
+**Analysis basis:** Synthetic project dataset
 
 ## Result
-The analysis summarises the user base by county and acquisition channel, transaction activity by month and product, customer activity segments, RFM profiles and signup-cohort retention. The A/B test compares the conversion rate of users assigned to the simplified onboarding screen (B) with the existing screen (A). The notebook reports group sizes, conversion rates, relative lift, a 95% confidence interval for the difference in conversion rates, and a chi-square test.
+
+The analysis combines user sign-up information, transaction activity and the onboarding experiment. The accompanying notebook builds the SQLite database, calculates the KPI scorecard, summarizes RFM segments and cohort retention, and compares conversion in experiment groups A and B. Refer to the notebook's displayed outputs for the exact metric values and statistical test results.
 
 ## Impact
-The KPI scorecard helps the Growth team monitor acquisition, transaction value, average transaction value, conversion and retention. Product and channel breakdowns can identify where transaction activity is concentrated. RFM and cohort analysis help distinguish active customers from one-time users and identify retention patterns.
+
+The KPI scorecard provides a concise view of acquisition and transaction activity. RFM segmentation helps distinguish users by recency, frequency and monetary value, while the cohort table shows how activity changes across signup cohorts. The experiment analysis estimates whether the simplified onboarding screen (group B) is associated with a different conversion rate from the existing experience (group A).
 
 ## Recommendation
-Use the experiment results in the notebook to make the onboarding decision. Roll out the simplified screen only if group assignment is balanced, the estimated improvement is practically meaningful, and the statistical evidence supports a positive effect. If the confidence interval includes no difference or the p-value is not below the selected 0.05 threshold, continue testing rather than claiming a proven uplift.
+
+Use the KPI, RFM and cohort findings to identify where users are being acquired and where engagement may be weakening. Do not roll out the simplified onboarding screen solely because its observed conversion rate is higher. Make the decision using the experiment's group-balance check, conversion-rate difference, relative lift, chi-square result and 95% confidence interval together. If the evidence is inconclusive, continue testing with a larger sample before making a full rollout decision.
 
 ## Caveats
-All data are simulated, not real PesaPap customer records. The experiment was generated with target conversion probabilities of 11% for A and 14% for B; random variation affects the observed results. The synthetic dataset does not establish real-world causality or predict future performance. Cohorts with limited follow-up are incomplete and should not be compared directly with mature cohorts. The SQL questions in this project are provisional pending confirmation against the official Assignment 5 task sheet.
+
+- The dataset is synthetic and was generated for learning; it does not represent actual PesaPap customers or business performance.
+- The SQL business questions in `sql/queries.sql` are provisional because the exact official questions (a)–(h) were not available in the materials used to prepare this project. Replace them if an official list was provided separately.
+- Statistical significance does not by itself establish business importance. Interpret the estimated effect alongside its confidence interval and practical implications.
+- Transaction amounts should not be labelled as a particular currency unless the assignment brief explicitly defines the currency.

@@ -1,131 +1,104 @@
--- PesaPap Growth Analytics: SQL questions (provisional)
--- IMPORTANT: These eight questions are drafted from the available assignment
--- requirements because the original a-h task list has not yet been located.
--- Replace them if the official brief provides different wording/questions.
+-- PesaPap Growth Analytics: SQL business questions
+-- NOTE: These are provisional business questions based on the available project brief.
+-- Replace them if your lecturer supplied a separate official list of questions (a)-(h).
 
--- Data validation: check row counts and key uniqueness.
-SELECT
-    (SELECT COUNT(*) FROM users) AS user_rows,
-    (SELECT COUNT(DISTINCT user_id) FROM users) AS unique_users,
-    (SELECT COUNT(*) FROM transactions) AS transaction_rows,
-    (SELECT COUNT(DISTINCT txn_id) FROM transactions) AS unique_transactions,
-    (SELECT COUNT(*) FROM experiment) AS experiment_rows,
-    (SELECT COUNT(DISTINCT user_id) FROM experiment) AS experiment_users;
+-- Validation: check that the three source tables contain records.
+SELECT 'users' AS table_name, COUNT(*) AS row_count FROM users
+UNION ALL
+SELECT 'transactions', COUNT(*) FROM transactions
+UNION ALL
+SELECT 'experiment', COUNT(*) FROM experiment;
 
--- (a) How many users signed up in each county and acquisition channel?
-SELECT county, acquisition_channel, COUNT(*) AS users
+-- (a) How many users signed up in each county?
+SELECT county, COUNT(*) AS user_signups
 FROM users
-GROUP BY county, acquisition_channel
-ORDER BY users DESC;
+GROUP BY county
+ORDER BY user_signups DESC;
 
--- (b) What are monthly transaction volume, total value and average transaction value?
+-- (b) Which acquisition channels brought in the most users?
+SELECT acquisition_channel, COUNT(*) AS user_signups
+FROM users
+GROUP BY acquisition_channel
+ORDER BY user_signups DESC;
+
+-- (c) What is the number and total value of transactions by product?
+SELECT product,
+       COUNT(*) AS transaction_count,
+       ROUND(SUM(amount), 2) AS total_transaction_value
+FROM transactions
+GROUP BY product
+ORDER BY total_transaction_value DESC;
+
+-- (d) What are the monthly transaction volumes and total transaction values?
 SELECT strftime('%Y-%m', txn_date) AS transaction_month,
        COUNT(*) AS transaction_count,
-       ROUND(SUM(amount), 2) AS total_transaction_value,
-       ROUND(AVG(amount), 2) AS average_transaction_value
+       ROUND(SUM(amount), 2) AS total_transaction_value
 FROM transactions
 GROUP BY strftime('%Y-%m', txn_date)
 ORDER BY transaction_month;
 
--- (c) Which products contribute the most transaction volume and value?
-SELECT product, COUNT(*) AS transaction_count,
-       ROUND(SUM(amount), 2) AS total_value,
-       ROUND(AVG(amount), 2) AS average_value
+-- (e) How many distinct users made transactions, by product?
+SELECT product,
+       COUNT(DISTINCT user_id) AS transacting_users
 FROM transactions
 GROUP BY product
-ORDER BY total_value DESC;
+ORDER BY transacting_users DESC;
 
--- (d) Which acquisition channels bring users with the highest transaction activity?
-SELECT u.acquisition_channel,
-       COUNT(DISTINCT u.user_id) AS users,
-       COUNT(t.txn_id) AS transactions,
-       ROUND(SUM(t.amount), 2) AS transaction_value,
-       ROUND(1.0 * COUNT(t.txn_id) / COUNT(DISTINCT u.user_id), 2) AS transactions_per_user
-FROM users u
-LEFT JOIN transactions t ON u.user_id = t.user_id
-GROUP BY u.acquisition_channel
-ORDER BY transactions_per_user DESC;
+-- (f) What is the average transaction value for each product?
+SELECT product,
+       ROUND(AVG(amount), 2) AS average_transaction_value
+FROM transactions
+GROUP BY product
+ORDER BY average_transaction_value DESC;
 
--- (e) What share of users made at least one transaction?
-SELECT COUNT(*) AS total_users,
-       COUNT(DISTINCT t.user_id) AS transacting_users,
-       ROUND(100.0 * COUNT(DISTINCT t.user_id) / COUNT(*), 2) AS transacting_user_percent
-FROM users u
-LEFT JOIN transactions t ON u.user_id = t.user_id;
-
--- (f) What is the distribution of users by number of transactions?
-WITH user_activity AS (
-    SELECT u.user_id, COUNT(t.txn_id) AS transaction_count
-    FROM users u
-    LEFT JOIN transactions t ON u.user_id = t.user_id
-    GROUP BY u.user_id
-)
-SELECT CASE
-         WHEN transaction_count = 0 THEN 'No transactions'
-         WHEN transaction_count = 1 THEN '1 transaction'
-         WHEN transaction_count BETWEEN 2 AND 5 THEN '2-5 transactions'
-         ELSE '6+ transactions'
-       END AS activity_segment,
-       COUNT(*) AS users
-FROM user_activity
-GROUP BY activity_segment
-ORDER BY users DESC;
-
--- (g) RFM segmentation: classify users by recency, frequency and monetary value.
--- LAG is used to compare each user's latest transaction date with their previous one.
-WITH ordered_txns AS (
-    SELECT user_id, txn_date, amount,
-           LAG(txn_date) OVER (PARTITION BY user_id ORDER BY txn_date) AS previous_txn_date
+-- (g) How did monthly transaction value change from the previous month?
+-- Uses a CTE, CASE WHEN, and LAG as required.
+WITH monthly_value AS (
+    SELECT strftime('%Y-%m', txn_date) AS transaction_month,
+           SUM(amount) AS total_value
     FROM transactions
+    GROUP BY strftime('%Y-%m', txn_date)
 ),
-rfm AS (
-    SELECT user_id,
-           CAST(julianday('2026-06-15') - julianday(MAX(txn_date)) AS INTEGER) AS recency_days,
-           COUNT(*) AS frequency,
-           ROUND(SUM(amount), 2) AS monetary_value,
-           MAX(previous_txn_date) AS previous_txn_date
-    FROM ordered_txns
-    GROUP BY user_id
+month_comparison AS (
+    SELECT transaction_month,
+           total_value,
+           LAG(total_value) OVER (ORDER BY transaction_month) AS previous_month_value
+    FROM monthly_value
 )
-SELECT user_id, recency_days, frequency, monetary_value, previous_txn_date,
+SELECT transaction_month,
+       ROUND(total_value, 2) AS total_value,
+       ROUND(previous_month_value, 2) AS previous_month_value,
        CASE
-         WHEN recency_days <= 30 AND frequency >= 5 THEN 'High-value active'
-         WHEN recency_days <= 60 AND frequency >= 3 THEN 'Active'
-         WHEN frequency = 1 THEN 'One-time'
-         ELSE 'Needs re-engagement'
-       END AS rfm_segment
-FROM rfm
-ORDER BY monetary_value DESC;
+           WHEN previous_month_value IS NULL THEN 'No previous month'
+           WHEN total_value > previous_month_value THEN 'Increased'
+           WHEN total_value < previous_month_value THEN 'Decreased'
+           ELSE 'No change'
+       END AS month_on_month_direction
+FROM month_comparison
+ORDER BY transaction_month;
 
--- (h) Cohort retention: monthly signup cohorts and subsequent monthly activity.
--- LAG identifies the previous observed activity month for each user.
-WITH user_cohorts AS (
-    SELECT user_id, strftime('%Y-%m', signup_date) AS cohort_month
-    FROM users
-),
-monthly_activity AS (
-    SELECT user_id, strftime('%Y-%m', txn_date) AS activity_month,
-           COUNT(*) AS transactions
+-- (h) How did the number of transacting users change month to month?
+-- Uses a CTE, CASE WHEN, and LAG as required.
+WITH monthly_users AS (
+    SELECT strftime('%Y-%m', txn_date) AS transaction_month,
+           COUNT(DISTINCT user_id) AS active_transacting_users
     FROM transactions
-    GROUP BY user_id, strftime('%Y-%m', txn_date)
+    GROUP BY strftime('%Y-%m', txn_date)
 ),
-cohort_activity AS (
-    SELECT c.cohort_month, a.activity_month, a.user_id,
-           CAST((CAST(substr(a.activity_month, 1, 4) AS INTEGER) -
-                 CAST(substr(c.cohort_month, 1, 4) AS INTEGER)) * 12 +
-                (CAST(substr(a.activity_month, 6, 2) AS INTEGER) -
-                 CAST(substr(c.cohort_month, 6, 2) AS INTEGER)) AS INTEGER) AS cohort_age_month,
-           LAG(a.activity_month) OVER (PARTITION BY a.user_id ORDER BY a.activity_month) AS previous_activity_month
-    FROM user_cohorts c
-    JOIN monthly_activity a ON c.user_id = a.user_id
-    WHERE a.activity_month >= c.cohort_month
+user_comparison AS (
+    SELECT transaction_month,
+           active_transacting_users,
+           LAG(active_transacting_users) OVER (ORDER BY transaction_month) AS previous_month_users
+    FROM monthly_users
 )
-SELECT cohort_month, cohort_age_month,
-       COUNT(DISTINCT user_id) AS active_users,
-       ROUND(100.0 * COUNT(DISTINCT user_id) /
-             (SELECT COUNT(*) FROM user_cohorts uc WHERE uc.cohort_month = cohort_activity.cohort_month), 2)
-             AS retention_percent,
-       COUNT(DISTINCT previous_activity_month) AS users_with_previous_observed_month
-FROM cohort_activity
-GROUP BY cohort_month, cohort_age_month
-ORDER BY cohort_month, cohort_age_month;
+SELECT transaction_month,
+       active_transacting_users,
+       previous_month_users,
+       CASE
+           WHEN previous_month_users IS NULL THEN 'No previous month'
+           WHEN active_transacting_users > previous_month_users THEN 'Increased'
+           WHEN active_transacting_users < previous_month_users THEN 'Decreased'
+           ELSE 'No change'
+       END AS user_trend
+FROM user_comparison
+ORDER BY transaction_month;
